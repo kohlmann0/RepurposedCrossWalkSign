@@ -1,5 +1,5 @@
 #include <Arduino.h>
-#include "debugPrint.h"
+#include <common/debugPrint.h>
 
 #if defined(AttachDebugger) && AttachDebugger == 1
 #include "avr8-stub.h"

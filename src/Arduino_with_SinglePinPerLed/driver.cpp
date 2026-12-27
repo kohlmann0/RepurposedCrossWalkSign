@@ -1,7 +1,7 @@
 #include <Arduino.h>
-#include "../driver.h"
+#include "common/driver.h"
+#include "common/debugPrint.h"
 #include "driver_config.h"
-#include "debugPrint.h"
 
 /*
  This driver is for a direct IO power control circuit, which uses two buttons to count up and down a value displayed on a 7-segment display. The buttons are connected to pins 2 and 3, and the segments of the display are connected to pins 4-10 for the ones digit, and 11-17 for the tens digit (currently not used, but set as OUTPUT for future expansion).
@@ -99,5 +99,11 @@ namespace driver {
     writeSegment(TENS_BOTTOM_LEFT, DIGIT_MAP[digit][4]);
     writeSegment(TENS_TOP_LEFT, DIGIT_MAP[digit][5]);
     writeSegment(TENS_MIDDLE, DIGIT_MAP[digit][6]);
+  }
+
+  void loop()
+  {    
+
+      // Do Nothing for now.
   }
 }

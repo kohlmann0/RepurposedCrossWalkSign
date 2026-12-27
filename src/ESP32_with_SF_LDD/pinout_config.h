@@ -5,6 +5,6 @@
 #define RED_BUTTON_INPUT 3
 #define YELLOW_BUTTON_INPUT 4
 
-#define segmentLatch 5 // white
-#define segmentClock 6 // red
-#define segmentData 7  // black
+#define SEGMENT_LATCH_OUTPUT 5 // white
+#define SEGMENT_CLOCK_OUTPUT 6 // red
+#define SEGMENT_DATA_OUTPUT 7  // black

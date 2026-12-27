@@ -1,29 +1,22 @@
 #include <Arduino.h>
-#include "debugPrint.h"
-#include <avr/sleep.h>
-#include <avr/power.h>
-#include <driver.h>
-#include "stopwatch_logic.h"
+#include "Common/debugPrint.h"
+#include "Common/driver.h"
+#include "Common/stopwatch_logic.h"
+#include "Common/mode_logic.h"
 
-volatile int currentValue = 0; // Variable to store the current value displayed on the 7-segment
-enum Mode { COUNTING, STOP_WATCH };
-volatile Mode currentMode = COUNTING; // Enum to track the current mode of operation
-volatile unsigned long yellowButtonPressStart = 0;
-volatile bool yellowButtonIsPressed = false;
-volatile bool greenButtonPressedFlag = false;
-volatile bool redButtonPressedFlag = false;
-volatile bool yellowButtonReleasedFlag = false;
-volatile bool yellowButtonLongPressFlag = false;
+// currentMode is defined by the mode logic implementation.
+volatile Mode currentMode;
+volatile int selectedModeNumber;
+volatile int currentValue;
+
 
 StopwatchState stopwatchState = {false, 0, 0};
 
 // put function declarations here:
 int clamp(int, int, int);
 void displayCurrentValue();
-void GreenButtonPressed();
-void RedButtonPressed();
-void YellowButtonPressed();
-void ChangeMode();
+void EnterChangeMode();
+void ExitChangeMode();
 void CountUp();
 void CountDown();
 void ResetToZero();
@@ -31,29 +24,26 @@ void HandlePendingButtonEvents();
 void ToggleStopwatch();
 void StopStopwatch();
 
+
+
 void setup() {
 
 #if !(defined(AttachDebugger) && AttachDebugger == 1)
   // If we aren't attaching a debugger, initialize the serial port for the regular Serial output.
   Serial.begin(9600);
-  Serial.println(F("*** Setting Up MRK ***"));
+  Serial.println(F("*** Setup Begins ***"));
 #endif
+  
+  currentValue = 0;
+  selectedModeNumber = 1; // Default to COUNTING mode
 
   driver::setup(); // Call the driver setup function to initialize the display and any other necessary components
-
-  // Set input interrupts for the buttons
-  pinMode(driver::GREEN_BUTTON_INPUT_PIN, INPUT_PULLUP);
-  pinMode(driver::RED_BUTTON_INPUT_PIN, INPUT_PULLUP);
-  pinMode(driver::YELLOW_BUTTON_INPUT_PIN, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(driver::GREEN_BUTTON_INPUT_PIN), GreenButtonPressed, FALLING);
-  attachInterrupt(digitalPinToInterrupt(driver::RED_BUTTON_INPUT_PIN), RedButtonPressed, FALLING);
-
   displayCurrentValue(); // Initialize display to show 0
 }
 
 void loop() {
   // Poll the yellow button (no interrupt available on this pin)
-  YellowButtonPressed();
+  driver::loop();
 
   HandlePendingButtonEvents();
   displayCurrentValue();
@@ -84,18 +74,23 @@ void StopStopwatch() {
   stopwatchStop(stopwatchState, millis());
 }
 
-void ChangeMode() {
-  DebugPrint(F("ChangeMode function called."));
+void EnterChangeMode() {
+  const Mode previousMode = currentMode;
+  currentMode = CHANGE_MODE;
+  selectedModeNumber = clampModeNumber(modeNumberForMode(previousMode));
+  DebugPrint(F("Entered CHANGE_MODE"));
+}
 
-  if (currentMode == COUNTING) {
-    currentMode = STOP_WATCH;
-    ResetToZero();
-    DebugPrint(F("Switched to STOP_WATCH mode."));
+void ExitChangeMode() {
+  currentMode = modeForNumber(selectedModeNumber);
+
+  if (currentMode == STOP_WATCH) {
+    stopwatchReset(stopwatchState);
   } else {
-    currentMode = COUNTING;
-    ResetToZero();
-    DebugPrint(F("Switched to COUNTING mode."));
+    currentValue = 0;
   }
+
+  DebugPrint(F("Exited CHANGE_MODE"));
 }
 
 int clamp(int d, int min, int max) {
@@ -104,6 +99,16 @@ int clamp(int d, int min, int max) {
 }
 
 void displayCurrentValue() {
+  if (currentMode == CHANGE_MODE) {
+    const bool showModeNumber = ((millis() / 250) % 2) == 0;
+    if (showModeNumber) {
+      driver::display(selectedModeNumber);
+    } else {
+      driver::displayBlank();
+    }
+    return;
+  }
+
   if (currentMode == STOP_WATCH) {
     driver::display(stopwatchDisplayValue(stopwatchState, millis()));
   } else {
@@ -112,57 +117,86 @@ void displayCurrentValue() {
 }
 
 void HandlePendingButtonEvents() {
-  if (greenButtonPressedFlag) {
-    greenButtonPressedFlag = false;
+  
+  if (yellowButtonLongPress && currentMode != CHANGE_MODE) {
+    yellowButtonLongPress = false;
+    EnterChangeMode();
+  }
+  else
+  {
+    switch (currentMode) 
+    {    
+      case CHANGE_MODE:
+        if (greenButtonShortPress) {
+          selectedModeNumber = clampModeNumber(selectedModeNumber + 1);
+        } else if (redButtonShortPress) {
+          selectedModeNumber = clampModeNumber(selectedModeNumber - 1);
+        } else if (yellowButtonShortPress) {
+          ExitChangeMode();
+        }
+        break;
 
-    if (currentMode == COUNTING) {
-      CountUp();
-    } else {
-      ToggleStopwatch();
+      case COUNTING:
+        if (greenButtonShortPress) {
+          CountUp();
+        } else if (redButtonShortPress) {
+          CountDown();
+        } else if (yellowButtonShortPress) {
+          ResetToZero();
+        }
+        break;
+
+      case STOP_WATCH:
+        if (greenButtonShortPress) {
+          ToggleStopwatch();
+        } else if (redButtonShortPress) {
+          StopStopwatch();
+        } else if (yellowButtonShortPress) {
+          ResetToZero();
+        }
+        break;
     }
   }
 
-  if (redButtonPressedFlag) {
-    redButtonPressedFlag = false;
+  // Reset the button press flags after handling them
+    greenButtonShortPress = false;    
+    yellowButtonShortPress = false;
+    redButtonShortPress = false;
+    greenButtonLongPress = false;
+    yellowButtonLongPress = false;
+    redButtonLongPress = false;
 
-    if (currentMode == COUNTING) {
+
+
+  if (yellowButtonShortPress) {
+    yellowButtonShortPress = false;
+
+    if (currentMode == CHANGE_MODE) {
+      currentMode = modeForNumber(selectedModeNumber);
+      if (currentMode == STOP_WATCH) {
+        stopwatchReset(stopwatchState);
+      } else {
+        currentValue = 0;
+      }
+      yellowButtonLongPress = false;
+      return;
+    }
+  }
+
+  if (yellowButtonLongPress) {
+    yellowButtonLongPress = false;
+
+    if (currentMode == CHANGE_MODE) {
+      selectedModeNumber = clampModeNumber(selectedModeNumber - 1);
+    } else if (currentMode == COUNTING) {
       CountDown();
     } else {
       StopStopwatch();
     }
-  }
 
-  if (yellowButtonReleasedFlag) {
-    yellowButtonReleasedFlag = false;
-
-    if (yellowButtonLongPressFlag) {
-      yellowButtonLongPressFlag = false;
-      ChangeMode();
-    } else {
-      ResetToZero();
-    }
-  }
-}
-
-void GreenButtonPressed() {
-  greenButtonPressedFlag = true;
-}
-
-void RedButtonPressed() {
-  redButtonPressedFlag = true;
-}
-
-void YellowButtonPressed() {
-  const int buttonState = digitalRead(driver::YELLOW_BUTTON_INPUT_PIN);
-
-  if (buttonState == LOW) {
-    yellowButtonPressStart = millis();
-    yellowButtonIsPressed = true;
-  } else if (yellowButtonIsPressed) {
-    const unsigned long pressDuration = millis() - yellowButtonPressStart;
-    yellowButtonIsPressed = false;
-    yellowButtonReleasedFlag = true;
-    yellowButtonLongPressFlag = (pressDuration >= 1000);
+    EnterChangeMode();
+  } else {
+    ResetToZero();
   }
 }
 

@@ -1,7 +1,20 @@
 #include <assert.h>
 #include "../src/stopwatch_logic.h"
+#include "../src/mode_logic.h"
 
 int main() {
+  assert(modeNumberForMode(COUNTING) == 1);
+  assert(modeNumberForMode(STOP_WATCH) == 2);
+  assert(modeNumberForMode(CHANGE_MODE) == 3);
+
+  assert(modeForNumber(1) == COUNTING);
+  assert(modeForNumber(2) == STOP_WATCH);
+  assert(modeForNumber(3) == CHANGE_MODE);
+
+  assert(clampModeNumber(0) == 1);
+  assert(clampModeNumber(4) == 3);
+  assert(clampModeNumber(2) == 2);
+
   StopwatchState state{};
 
   stopwatchReset(state);

@@ -1,7 +1,9 @@
 #include <Arduino.h>
-#include "../driver.h"
-#include "driver_config.h"
-#include "debugPrint.h"
+#include "Common/debugPrint.h"
+#include "Common/driver.h"
+#include "Common/stopwatch_logic.h"
+#include "Common/mode_logic.h"
+#include "SparkFunLargeDigitDriver.h"
 
 /*
 https://www.sparkfun.com/sparkfun-large-digit-driver.html
@@ -36,12 +38,8 @@ https://www.sparkfun.com/sparkfun-large-digit-driver.html
 #define g  1<<2
 
 
-namespace driver {
-  
-  byte GREEN_BUTTON_INPUT_PIN = GREEN_BUTTON_INPUT;
-  byte RED_BUTTON_INPUT_PIN = RED_BUTTON_INPUT;
-  byte YELLOW_BUTTON_INPUT_PIN = YELLOW_BUTTON_INPUT;
-
+namespace SparkFunLargeDigitDriver {
+    
   void setup() {
     // Set segment control pins as OUTPUT
     pinMode(segmentClock, OUTPUT);
@@ -52,7 +50,7 @@ namespace driver {
     digitalWrite(segmentData, LOW);
     digitalWrite(segmentLatch, LOW);
     
-    DebugPrint(F("*** SetUp Complete for SparkfunLargeDigitDriver / Arduino Uno ***"));
+    DebugPrint(F("*** SetUp Complete for SparkFunLargeDigitDriver / Arduino Uno ***"));
   }
 
   
@@ -78,21 +76,22 @@ namespace driver {
       case ' ': segments = 0; break;
       case 'c': segments = g | e | d; break;
       case '-': segments = g; break;
+      default: segments = 0; break;
     }
 
     //Clock these bits out to the drivers (bit-bang each bit of "segments")
     
-    DebugPrint(F("Clocking:"));
+    // DebugPrint(F("Clocking:"));
     for (byte x = 0 ; x < 8 ; x++)
     {      
-      DebugPrint("x: " + String(x) + " -> " + String((segments >> (7 - x)) & 1));
+      // DebugPrint("x: " + String(x) + " -> " + String((segments >> (7 - x)) & 1));
 
       digitalWrite(segmentClock, LOW);
-      delay(10);
+      delay(5);
       digitalWrite(segmentData, (segments >> (7 - x)) & 1);
-      delay(10);
+      delay(5);
       digitalWrite(segmentClock, HIGH); //Data transfers to the register on the rising edge of SRCK
-      delay(10);
+      delay(5);
     }
   }
 
@@ -116,6 +115,17 @@ namespace driver {
     digitalWrite(segmentLatch, LOW);
     delay(10);
     digitalWrite(segmentLatch, HIGH); //Register moves storage register on the rising edge of RCK
+    delay(10);
+  }
+
+  void displayBlank() {
+    for (byte x = 0 ; x < 2 ; x++) {
+      postToDisplay(' ');
+    }
+
+    digitalWrite(segmentLatch, LOW);
+    delay(10);
+    digitalWrite(segmentLatch, HIGH);
     delay(10);
   }
 
